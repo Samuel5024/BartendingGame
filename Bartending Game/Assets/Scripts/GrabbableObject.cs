@@ -1,11 +1,10 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class GrabbableObject : MonoBehaviour
 {
     public bool beingCarried = false;
     private Rigidbody rb;
+    private RigidbodyConstraints originalConstraints;
     public Transform HoldPos;
     public float throwSpeed = 200;
     public Renderer rend;
@@ -15,7 +14,6 @@ public class GrabbableObject : MonoBehaviour
     private GameObject MainCam;
     private Interact interactable;
     public string[] prompts = { " Grab Object", "" };
-    private bool touched = false;
     private bool rotating = false;
     private Quaternion rotateBy;
     public MouseLook[] mouseLook;
@@ -23,83 +21,154 @@ public class GrabbableObject : MonoBehaviour
     private Quaternion originRot;
     public bool canReturn = true;
     private bool objectReset = true;
-    private float distToOrigin;
 
-    void Start()
+    private void Awake()
     {
-        rb = gameObject.GetComponent<Rigidbody>();
-        MainCam = GameObject.FindWithTag("MainCamera");
-        if (MainCam == null)
+        rb = GetComponent<Rigidbody>();
+        originalConstraints = rb.constraints;
+        Camera mainCamera = Camera.main;
+        if (mainCamera != null)
         {
-            MainCam = GameObject.FindObjectOfType<Camera>().gameObject;
+            MainCam = mainCamera.gameObject;
+            interactable = mainCamera.GetComponent<Interact>();
         }
-        interactable = MainCam.GetComponent<Interact>();
-        originColor = rend.material.color;
-        StartCoroutine(SetOriginTrans());
+
+        if (rend == null)
+        {
+            rend = GetComponent<Renderer>();
+        }
+
+        if (rend != null)
+        {
+            originColor = rend.material.color;
+        }
+
+        originPos = transform.position;
+        originRot = transform.rotation;
     }
 
     public void Hovering()
     {
         over = true;
-        StartCoroutine(Fadeout());
-        if (!beingCarried)
+        if (!beingCarried && interactable != null && prompts != null && prompts.Length > 0)
         {
             interactable.message = prompts[0];
         }
     }
 
+    public void UnHover()
+    {
+        over = false;
+    }
+
     public void Interacting()
     {
-        beingCarried = !beingCarried;
-        if (!beingCarried)
+        if (beingCarried)
+        {
+            Drop();
+            return;
+        }
+
+        if (rb == null)
+        {
+            Debug.LogError($"{nameof(GrabbableObject)} on {name} requires a Rigidbody.", this);
+            return;
+        }
+
+        if (HoldPos == null && MainCam != null)
+        {
+            Transform grabPoint = MainCam.transform.Find("ObjectGrabPoint");
+            if (grabPoint != null)
+            {
+                HoldPos = grabPoint;
+            }
+        }
+
+        if (HoldPos == null)
+        {
+            Debug.LogError($"{nameof(GrabbableObject)} on {name} needs a HoldPos reference.", this);
+            return;
+        }
+
+        objectReset = false;
+        rb.linearVelocity = Vector3.zero;
+        rb.angularVelocity = Vector3.zero;
+        rb.isKinematic = true;
+        transform.SetParent(HoldPos, false);
+        transform.localPosition = Vector3.zero;
+        transform.localRotation = Quaternion.identity;
+        beingCarried = true;
+
+        if (interactable != null)
+        {
+            if (prompts != null && prompts.Length > 1)
+            {
+                interactable.message = prompts[1];
+            }
+
+            if (interactable.CrosshairUI != null)
+            {
+                interactable.CrosshairUI.SetActive(true);
+            }
+        }
+    }
+
+    private void Drop()
+    {
+        beingCarried = false;
+        rotating = false;
+        transform.SetParent(null, true);
+
+        if (rb != null)
         {
             rb.isKinematic = false;
-            transform.parent = null;
-            rb.AddForce(MainCam.transform.forward * throwSpeed);
-            rotating = false;
-            for (int i = 0; i < mouseLook.Length; i++)
+            rb.WakeUp();
+            if (HoldPos != null)
             {
-                mouseLook[i].working = true;
+                rb.AddForce(HoldPos.forward * throwSpeed);
             }
-            touched = false;
         }
-        else if (beingCarried)
+
+        SetMouseLookEnabled(true);
+
+        if (interactable != null && interactable.CrosshairUI != null)
         {
-            rb.isKinematic = true;
-            transform.position = HoldPos.position;
-            transform.parent = MainCam.transform;
-            objectReset = false;
+            interactable.CrosshairUI.SetActive(true);
         }
-        interactable.message = prompts[1];
-        interactable.CrosshairUI.SetActive(true);
     }
 
     public void RelativeRotate(float rotateLeftRight, float rotateUpDown)
     {
         float sensitivity = 5f;
-        Vector3 relativeUp = MainCam.transform.TransformDirection(Vector3.up); //Gets the world vector space for cameras up vector
-        Vector3 relativeRight = MainCam.transform.TransformDirection(Vector3.right); //Gets the world vector space for cameras right vector
-        Vector3 objectRelativeUp = transform.InverseTransformDirection(relativeUp); //Turns relativeUp vector from world to objects local space
-        Vector3 objectRelativeRight = transform.InverseTransformDirection(relativeRight); //Turns relativeRight vector from world to objects local space
+        if (MainCam == null)
+        {
+            return;
+        }
 
-        rotateBy = Quaternion.AngleAxis(rotateLeftRight / gameObject.transform.localScale.x * sensitivity, objectRelativeUp)
-            * Quaternion.AngleAxis(-rotateUpDown / gameObject.transform.localScale.x * sensitivity, objectRelativeRight);
+        Vector3 relativeUp = MainCam.transform.TransformDirection(Vector3.up);
+        Vector3 relativeRight = MainCam.transform.TransformDirection(Vector3.right);
+        Vector3 objectRelativeUp = transform.InverseTransformDirection(relativeUp);
+        Vector3 objectRelativeRight = transform.InverseTransformDirection(relativeRight);
+
+        float scale = Mathf.Max(Mathf.Abs(transform.localScale.x), 0.001f);
+        rotateBy = Quaternion.AngleAxis(rotateLeftRight / scale * sensitivity, objectRelativeUp)
+            * Quaternion.AngleAxis(-rotateUpDown / scale * sensitivity, objectRelativeRight);
     }
 
-    void FixedUpdate()
+    private void FixedUpdate()
     {
         if (rotating)
         {
-            gameObject.transform.localRotation *= rotateBy;
+            transform.localRotation *= rotateBy;
         }
 
         if (!beingCarried)
         {
-            if (over)
+            if (rend != null && over)
             {
                 rend.material.color = Color.Lerp(rend.material.color, targetColor, Time.deltaTime * 4);
             }
-            else if (!over)
+            else if (rend != null)
             {
                 rend.material.color = Color.Lerp(rend.material.color, originColor, Time.deltaTime * 4);
             }
@@ -108,33 +177,21 @@ public class GrabbableObject : MonoBehaviour
         }
         else
         {
-            rend.material.color = originColor;
+            if (rend != null)
+            {
+                rend.material.color = originColor;
+            }
         }
 
-        if (touched)
-        {
-            rb.isKinematic = false;
-            transform.parent = null;
-            beingCarried = false;
-            rotating = false;
-            for (int i = 0; i < mouseLook.Length; i++)
-            {
-                mouseLook[i].working = true;
-            }
-            touched = false;
-        }
     }
 
-    void Update()
+    private void Update()
     {
         if (beingCarried)
         {
             if (Input.GetButtonDown("Squint") && !rotating)
             {
-                for (int i = 0; i < mouseLook.Length; i++)
-                {
-                    mouseLook[i].working = false;
-                }
+                SetMouseLookEnabled(false);
                 rotating = true;
             }
             if (Input.GetButton("Squint"))
@@ -143,13 +200,26 @@ public class GrabbableObject : MonoBehaviour
             }
             if(Input.GetButtonUp("Squint") && rotating)
             {
-                for (int i = 0; i < mouseLook.Length; i++)
-                {
-                    mouseLook[i].working = true;
-                }
+                SetMouseLookEnabled(true);
                 rotating = false;
             }
         }    
+    }
+
+    private void SetMouseLookEnabled(bool enabled)
+    {
+        if (mouseLook == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < mouseLook.Length; i++)
+        {
+            if (mouseLook[i] != null)
+            {
+                mouseLook[i].working = enabled;
+            }
+        }
     }
 
     private void ReturnToOrigin()
@@ -159,8 +229,7 @@ public class GrabbableObject : MonoBehaviour
             return;
         }
 
-        distToOrigin = Vector3.Distance(originPos, transform.position);
-        if (distToOrigin <= 0.25f)
+        if (Vector3.Distance(originPos, transform.position) <= 0.25f)
         {
             rb.isKinematic = true;
             transform.position = originPos;
@@ -170,25 +239,4 @@ public class GrabbableObject : MonoBehaviour
         }
     }
 
-    void OnTriggerEnter(Collider coll)
-    {
-        if (!beingCarried)
-        {
-            touched = true;
-        }
-    }
-
-    private IEnumerator Fadeout()
-    {
-        yield return new WaitForSeconds(0.5f);
-        over = false;
-    }
-
-    private IEnumerator SetOriginTrans()
-    {
-        yield return new WaitForSeconds(.25f);
-        originPos = transform.position;
-        originRot = transform.rotation;
-        yield return new WaitForSeconds(.75f);
-    }
 }

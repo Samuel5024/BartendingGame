@@ -1,91 +1,107 @@
 using UnityEngine;
-using UnityEngine.UI;
 using TMPro;
 
 public class Interact : MonoBehaviour
 {
-    private Vector3 fwd;
+    [SerializeField] private float interactionDistance = 3f;
+
     [HideInInspector]
     public bool hover = false;
-    private bool alreadyHovered = false;
-    private bool alreadyHovered2 = false;
     public GameObject InteractionUI;
     public GameObject CrosshairUI;
-    private Animation anim;
     private TextMeshProUGUI dispText;
-    private float dist = 1000f;
     [System.NonSerialized]
     public string message = "";
-
     [System.NonSerialized]
     public GameObject currentObj = null;
-    private GameObject storedIntObj;
+    private Transform storedIntObj;
 
-    void Start()
+    private void Start()
     {
-        anim = InteractionUI.GetComponent<Animation>();
-        dispText = InteractionUI.GetComponent<TextMeshProUGUI>();
-        dispText.text = "";
-        CrosshairUI.SetActive(true);
-    }
-
-    void Update()
-    {
-        fwd = transform.TransformDirection(Vector3.forward);
-        RaycastHit hit;
-        if (Physics.Raycast(transform.position, fwd, out hit, 100))
+        if (InteractionUI != null)
         {
-            currentObj = hit.collider.gameObject;
-            if (currentObj.tag == "Interactable")
-            {
-                storedIntObj = currentObj;
-                dist = Vector3.Distance(hit.transform.position, this.transform.position);
-                if (dist < 3)
-                {
-                    storedIntObj.transform.SendMessage("Hovering", hit.point, SendMessageOptions.DontRequireReceiver);
-                    dispText.text = message;
-                    if (!alreadyHovered)
-                    {
-                        alreadyHovered2 = false;
-                        alreadyHovered = true;
-                    }
-                    hover = true;
-                    if (Input.GetButtonDown("Interact"))
-                    {
-                        hit.transform.SendMessage("Interacting", SendMessageOptions.DontRequireReceiver);
-                    }
-                    if (Input.GetButtonDown("Squint"))
-                    {
-                        hit.transform.SendMessage("Looking", SendMessageOptions.DontRequireReceiver);
-                    }
-                }
-                else 
-                {
-                    dispText.text = "";
-                    hover = false;
-                }
-            }
-            else if (hit.transform.tag != "Interactable")
+            dispText = InteractionUI.GetComponent<TextMeshProUGUI>();
+            if (dispText != null)
             {
                 dispText.text = "";
-                hover = false;
-                alreadyHovered = false;
-                if (!alreadyHovered2)
-                {
-                    alreadyHovered2 = true;
-                }
-                if (storedIntObj != null)
-                {
-                    storedIntObj.transform.SendMessage("UnHover", SendMessageOptions.DontRequireReceiver);
-                    storedIntObj = null;
-                }
             }
         }
-        else
+
+        if (CrosshairUI != null)
         {
-            hover = false;
-            dispText.text = "";
+            CrosshairUI.SetActive(true);
+        }
+    }
+
+    private void Update()
+    {
+        if (Physics.Raycast(transform.position, transform.forward, out RaycastHit hit, interactionDistance))
+        {
+            Transform interactable = FindInteractableRoot(hit.transform);
+            if (interactable != null)
+            {
+                if (storedIntObj != interactable)
+                {
+                    ClearStoredInteractable();
+                    storedIntObj = interactable;
+                    message = "";
+                }
+
+                currentObj = interactable.gameObject;
+                interactable.SendMessage("Hovering", SendMessageOptions.DontRequireReceiver);
+                SetInteractionText(message);
+                hover = true;
+
+                if (Input.GetButtonDown("Interact"))
+                {
+                    interactable.SendMessage("Interacting", SendMessageOptions.DontRequireReceiver);
+                }
+
+                if (Input.GetButtonDown("Squint"))
+                {
+                    interactable.SendMessage("Looking", SendMessageOptions.DontRequireReceiver);
+                }
+
+                return;
+            }
+        }
+
+        ClearStoredInteractable();
+        currentObj = null;
+        hover = false;
+        message = "";
+        SetInteractionText("");
+    }
+
+    private Transform FindInteractableRoot(Transform candidate)
+    {
+        while (candidate != null)
+        {
+            if (candidate.CompareTag("Interactable"))
+            {
+                return candidate;
+            }
+
+            candidate = candidate.parent;
+        }
+
+        return null;
+    }
+
+    private void ClearStoredInteractable()
+    {
+        if (storedIntObj != null)
+        {
+            storedIntObj.SendMessage("UnHover", SendMessageOptions.DontRequireReceiver);
             storedIntObj = null;
+        }
+    }
+
+    private void SetInteractionText(string text)
+    {
+        if (dispText != null)
+        {
+            dispText.text = text;
         }
     }
 }
