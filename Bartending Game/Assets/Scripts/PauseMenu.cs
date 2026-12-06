@@ -4,6 +4,14 @@ public class PauseMenu : MonoBehaviour
 {
     public static bool GameIsPaused = false;
     public GameObject pauseMenuUI;
+    private MouseLook playerLook;
+    private MouseLook cameraLook;
+
+    private void Start()
+    {
+        playerLook = GameObject.FindGameObjectWithTag("Player").GetComponent<MouseLook>();
+        cameraLook = GameObject.FindGameObjectWithTag("MainCamera").GetComponent<MouseLook>();
+    }
     
     // Update is called once per frame
     void Update()
@@ -23,17 +31,28 @@ public class PauseMenu : MonoBehaviour
 
     private void Pause()
     {
-        Debug.Log("The game is paused");
         pauseMenuUI.SetActive(true);
         Time.timeScale = 0f;
         GameIsPaused = true;
+
+        playerLook.working = false;
+        cameraLook.working = false;
+        playerLook.lockCursor = false;
+        cameraLook.lockCursor = false;
+        
+        Cursor.lockState = CursorLockMode.None;
+        Cursor.visible = true;
     }
 
     private void Resume()
     {
-        Debug.Log("The game is resumed");
         pauseMenuUI.SetActive(false);
         Time.timeScale = 1f;
         GameIsPaused = false;
+        
+        playerLook.working = true;
+        cameraLook.working = true;
+        playerLook.lockCursor = true;
+        cameraLook.lockCursor = true;
     }
 }

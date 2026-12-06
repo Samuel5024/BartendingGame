@@ -60,6 +60,7 @@ public class MouseLook : MonoBehaviour
 
     void LateUpdate()
     {
+        if (PauseMenu.GameIsPaused) return;
         if (lockCursor)
         {
             #if UNITY_STANDALONE
