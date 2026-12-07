@@ -71,6 +71,13 @@ public class PauseMenu : MonoBehaviour
     public void GoToOptions()
     {
         optionsMenuUI.SetActive(true);
+        pauseMenuUI.SetActive(false);
+    }
+
+    public void BackButton()
+    {
+        optionsMenuUI.SetActive(false);
+        pauseMenuUI.SetActive(true);
     }
 
     public void Quit()
