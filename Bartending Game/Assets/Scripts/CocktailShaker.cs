@@ -56,6 +56,11 @@ public class CocktailShaker : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        if (gameManager != null && gameManager.LevelCompleted)
+        {
+            return;
+        }
+
         // Check if the shaker is currently attached to your camera's child Grab
         isGrabbed = transform.parent != null;
 
