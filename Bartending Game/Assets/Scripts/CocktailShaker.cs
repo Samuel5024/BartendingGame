@@ -21,6 +21,8 @@ public class CocktailShaker : MonoBehaviour
     private Vector3 lastLocalPosition;
     private bool isShakingActive = false;
     private float currentShakeScore = 0f;
+    public float CurrentShakeScore => currentShakeScore;
+    public float TargetShakeScore => targetShakeScore;
     private bool isGrabbed = false;
     private Interact interact;
     private GameManager gameManager;
