@@ -5,6 +5,7 @@ public class PauseMenu : MonoBehaviour
 {
     public static bool GameIsPaused = false;
     public GameObject pauseMenuUI;
+    public GameObject optionsMenuUI;
     private MouseLook playerLook;
     private MouseLook cameraLook;
 
@@ -65,6 +66,11 @@ public class PauseMenu : MonoBehaviour
     public void GoToMenu()
     {
         SceneManager.LoadScene("Main Menu");
+    }
+
+    public void GoToOptions()
+    {
+        optionsMenuUI.SetActive(true);
     }
 
     public void Quit()
